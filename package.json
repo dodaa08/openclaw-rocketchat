@@ -1,7 +1,7 @@
 {
-  "name": "openclaw-rocketchat",
+  "name": "openclaw-rocketchat-dm",
   "version": "0.7.17",
-  "description": "Rocket.Chat channel plugin for OpenClaw — connect via mobile app, ideal for China mainland users",
+  "description": "Rocket.Chat channel plugin for OpenClaw — Focused exclusively on Direct Messages",
   "type": "module",
   "main": "./dist/index.js",
   "scripts": {
@@ -16,44 +16,40 @@
       "./dist/index.js"
     ],
     "channel": {
-      "id": "rocketchat",
-      "label": "Rocket.Chat",
-      "selectionLabel": "Rocket.Chat (self-hosted)",
+      "id": "rocketchat-dm",
+      "label": "Rocket.Chat (DM)",
+      "selectionLabel": "Rocket.Chat (DM Only)",
       "docsPath": "/channels/rocketchat",
-      "blurb": "Self-hosted team chat via Rocket.Chat, ideal for China mainland users.",
+      "blurb": "Self-hosted DM-only integration for Rocket.Chat.",
       "order": 70,
       "aliases": [
-        "rc",
-        "rocket"
+        "rcdm",
+        "rc"
       ]
     }
   },
   "files": [
     "dist/",
-    "openclaw.plugin.json",
-    "install-rc.sh"
+    "openclaw.plugin.json"
   ],
   "keywords": [
     "openclaw",
     "openclaw-plugin",
     "rocketchat",
-    "rocket.chat",
-    "china",
-    "im",
-    "chat"
+    "dm"
   ],
   "license": "MIT",
   "engines": {
     "node": ">=22.0.0"
   },
   "dependencies": {
-    "json5": "^2.2.3",
-    "ws": "^8.18.0"
+    "express": "^5.2.1",
+    "json5": "^2.2.3"
   },
   "devDependencies": {
-    "typescript": "^5.7.0",
+    "@types/express": "^5.0.6",
     "@types/node": "^22.0.0",
-    "@types/ws": "^8.5.0",
+    "typescript": "^5.7.0",
     "vitest": "^3.0.0"
   },
   "publishConfig": {

@@ -1,22 +1,34 @@
 {
-  "id": "openclaw-rocketchat",
-  "name": "Rocket.Chat",
-  "description": "Rocket.Chat channel plugin for OpenClaw — connect via mobile app, ideal for China mainland users",
+  "id": "openclaw-rocketchat-dm",
+  "name": "Rocket.Chat (DM)",
+  "description": "Rocket.Chat channel plugin for OpenClaw — Focused exclusively on Direct Messages",
   "version": "0.3.1",
-  "channels": ["rocketchat"],
+  "channels": [
+    "rocketchat-dm"
+  ],
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
     "properties": {
-      "enabled": { "type": "boolean", "default": false },
+      "enabled": {
+        "type": "boolean",
+        "default": false
+      },
       "serverUrl": {
         "type": "string",
         "description": "Rocket.Chat server URL, e.g. http://192.168.1.100:3000"
       },
-      "port": { "type": "number", "default": 3000 },
+      "port": {
+        "type": "number",
+        "default": 3000
+      },
       "dmPolicy": {
         "type": "string",
-        "enum": ["pairing", "allowlist", "open"],
+        "enum": [
+          "pairing",
+          "allowlist",
+          "open"
+        ],
         "default": "pairing"
       },
       "accounts": {
@@ -24,20 +36,16 @@
         "additionalProperties": {
           "type": "object",
           "properties": {
-            "botUsername": { "type": "string" },
-            "botDisplayName": { "type": "string" }
+            "botUsername": {
+              "type": "string"
+            },
+            "botDisplayName": {
+              "type": "string"
+            }
           },
-          "required": ["botUsername"]
-        }
-      },
-      "groups": {
-        "type": "object",
-        "additionalProperties": {
-          "type": "object",
-          "properties": {
-            "requireMention": { "type": "boolean", "default": false },
-            "bots": { "type": "array", "items": { "type": "string" } }
-          }
+          "required": [
+            "botUsername"
+          ]
         }
       }
     }

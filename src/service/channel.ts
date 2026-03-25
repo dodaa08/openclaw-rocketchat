@@ -1,8 +1,5 @@
-// ============================================================
-// 频道后台服务主逻辑
-// Gateway 启动时自动运行：连接 RC、管理机器人、桥接消息
-// ============================================================
 
+import express from "express";
 import { RocketChatRestClient } from "../rc-api/rest-client.js";
 import { BotManager } from "./bot-manager.js";
 import { MessageHandler } from "./message-handler.js";
@@ -16,8 +13,6 @@ interface ChannelServiceOptions {
   config: Partial<RocketchatChannelConfig>;
   bindings?: OpenClawBinding[];
   logger?: { info: (msg: string) => void; error: (msg: string) => void };
-  /** OpenClaw Plugin Runtime（由 api.runtime 提供，包含消息分发等核心 API） */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   runtime?: any;
 }
 
@@ -27,11 +22,10 @@ export class ChannelService {
   private botManager: BotManager | null = null;
   private messageHandler: MessageHandler | null = null;
   private adminClient: RocketChatRestClient | null = null;
-  /** OpenClaw Plugin Runtime */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private runtime: any;
   private logger: { info: (msg: string) => void; error: (msg: string) => void };
   private running = false;
+  private httpServer: any = null;
 
   constructor(options: ChannelServiceOptions) {
     this.config = options.config;
@@ -43,30 +37,24 @@ export class ChannelService {
     };
   }
 
-  // ----------------------------------------------------------
-  // 生命周期
-  // ----------------------------------------------------------
-
-  /** 启动服务 */
   async start(): Promise<void> {
     if (this.running) return;
 
     if (!this.config.enabled) {
-      this.logger.info("Rocket.Chat 插件未启用，跳过启动");
+      this.logger.info("Rocket.Chat plugin is not enabled, skipping startup.");
       return;
     }
 
     if (!this.config.serverUrl) {
-      this.logger.error("未配置 serverUrl，无法启动");
+      this.logger.error("serverUrl is not configured, cannot start.");
       return;
     }
 
-    this.logger.info(`正在连接 Rocket.Chat: ${this.config.serverUrl}`);
+    this.logger.info(`Connecting to Rocket.Chat: ${this.config.serverUrl}`);
 
-    // 1. 验证管理员连接
     const adminCreds = await loadAdminCredentials();
     if (!adminCreds) {
-      this.logger.error("未找到管理员凭据，请先运行 setup");
+      this.logger.error("Admin credentials not found, please run setup first.");
       return;
     }
 
@@ -75,27 +63,24 @@ export class ChannelService {
 
     try {
       await this.adminClient.serverInfo();
-      this.logger.info("Rocket.Chat 服务器连接成功");
+      this.logger.info("Rocket.Chat server connection successful.");
     } catch (err) {
       this.logger.error(
-        `无法连接 Rocket.Chat: ${(err as Error).message}`,
+        `Failed to connect to Rocket.Chat: ${(err as Error).message}`,
       );
       return;
     }
 
-    // 2. 验证 Plugin Runtime
     if (this.runtime?.channel?.reply) {
-      this.logger.info("Plugin Runtime 已就绪（通过 api.runtime 获取）");
+      this.logger.info("Plugin Runtime is ready.");
     } else {
       this.logger.error(
-        "Plugin Runtime 不可用，入站消息将无法路由到 Agent",
+        "Plugin Runtime is unavailable, inbound messages cannot be routed to Agent.",
       );
     }
 
-    // 3. 初始化 BotManager
     this.botManager = new BotManager(this.config.serverUrl, this.logger);
 
-    // 4. 初始化 MessageHandler
     this.messageHandler = new MessageHandler({
       botManager: this.botManager,
       config: this.config,
@@ -103,45 +88,101 @@ export class ChannelService {
       runtime: this.runtime,
     });
 
-    // 5. 设置消息回调（handleInbound 返回 Promise，需要 catch 防止 unhandled rejection）
     this.botManager.onMessage((msg, roomId, botUsername, agentId) => {
       this.messageHandler!.handleInbound(msg, roomId, botUsername, agentId).catch((err) => {
-        this.logger.error(`消息处理异常: ${(err as Error).message}`);
+        this.logger.error(`Message processing exception: ${(err as Error).message}`);
       });
     });
 
-    // 6. 连接所有机器人
     await this.connectBots();
-
-    // 7. 确保所有群组存在并订阅
-    await this.ensureGroups();
+    this.startWebhookServer();
 
     this.running = true;
-    this.logger.info("Rocket.Chat 频道服务已启动");
+    this.logger.info("Rocket.Chat channel service started.");
   }
 
-  /** 停止服务 */
   stop(): void {
     if (!this.running) return;
 
     this.botManager?.disconnectAll();
+    if (this.httpServer) {
+      this.httpServer.close();
+      this.httpServer = null;
+    }
     this.running = false;
-    this.logger.info("Rocket.Chat 频道服务已停止");
+    this.logger.info("Rocket.Chat channel service stopped.");
   }
 
-  /** 获取 MessageHandler（用于出站消息） */
   getMessageHandler(): MessageHandler | null {
     return this.messageHandler;
   }
 
-  /** 获取 BotManager */
   getBotManager(): BotManager | null {
     return this.botManager;
   }
 
-  // ----------------------------------------------------------
-  // 内部：连接机器人
-  // ----------------------------------------------------------
+  private startWebhookServer(): void {
+    const port = this.config.webhookPort || 3030;
+    const app = express();
+
+    app.use(express.json());
+
+    app.post("/api/rocketchat/webhook", async (req, res) => {
+      try {
+        await this.handleWebhook(req.body);
+        res.status(200).send("OK");
+      } catch (err) {
+        this.logger.error(`Webhook handling error: ${(err as Error).message}`);
+        res.status(500).send("Internal Server Error");
+      }
+    });
+
+    this.httpServer = app.listen(port, () => {
+      this.logger.info(`Rocket.Chat Plugin Webhook listening on port ${port}`);
+    });
+  }
+
+  private async handleWebhook(payload: any): Promise<void> {
+    if (this.config.webhookToken && payload.token !== this.config.webhookToken) {
+      this.logger.error("Invalid Webhook Token");
+      return;
+    }
+
+    if (payload.bot) {
+      return;
+    }
+
+    const rcMessage = {
+      _id: payload.message_id,
+      rid: payload.channel_id,
+      msg: payload.text,
+      u: {
+        _id: payload.user_id,
+        username: payload.user_name,
+        name: payload.user_name,
+      },
+    };
+
+    const botManager = this.getBotManager();
+    if (!botManager) return;
+
+    const connectedBots = botManager.getConnectedBots();
+    if (connectedBots.length === 0) return;
+
+    const botUsername = connectedBots[0];
+    const agentId = botManager.getAgentId(botUsername);
+    if (!agentId) return;
+
+    const messageHandler = this.getMessageHandler();
+    if (!messageHandler) return;
+
+    await messageHandler.handleInbound(
+      rcMessage as any,
+      payload.channel_id,
+      botUsername,
+      agentId
+    );
+  }
 
   private async connectBots(): Promise<void> {
     const accounts = this.config.accounts || {};
@@ -151,15 +192,14 @@ export class ChannelService {
       const creds = botCreds[account.botUsername];
       if (!creds) {
         this.logger.error(
-          `机器人 ${account.botUsername} 无凭据，跳过`,
+          `Bot account ${account.botUsername} has no credentials, skipping.`,
         );
         continue;
       }
 
       try {
-        // 从 bindings 中查找该 account 绑定的 agentId
         const binding = this.bindings.find(
-          (b) => b.match?.channel === "rocketchat" && b.match?.accountId === accountId,
+          (b) => b.match?.channel === "rocketchat-dm" && b.match?.accountId === accountId,
         );
         const agentId = binding?.agentId || accountId;
 
@@ -172,17 +212,15 @@ export class ChannelService {
           creds.authToken,
         );
 
-        // 订阅该机器人所有相关的 DM
         await this.subscribeBotDMs(account.botUsername);
       } catch (err) {
         this.logger.error(
-          `机器人 ${account.botUsername} 启动失败: ${(err as Error).message}`,
+          `Bot ${account.botUsername} failed to start: ${(err as Error).message}`,
         );
       }
     }
   }
 
-  /** 订阅机器人的所有 DM */
   private async subscribeBotDMs(botUsername: string): Promise<void> {
     const restClient = this.botManager!.getRestClient(botUsername);
     if (!restClient) return;
@@ -194,48 +232,8 @@ export class ChannelService {
       }
     } catch (err) {
       this.logger.error(
-        `${botUsername}: 获取 DM 列表失败: ${(err as Error).message}`,
+        `${botUsername}: Failed to get DM list: ${(err as Error).message}`,
       );
-    }
-  }
-
-  // ----------------------------------------------------------
-  // 内部：确保群组存在
-  // ----------------------------------------------------------
-
-  private async ensureGroups(): Promise<void> {
-    const groups = this.config.groups || {};
-
-    for (const [groupName, groupConfig] of Object.entries(groups)) {
-      try {
-        // 检查群组是否存在
-        const groupInfo = await this.adminClient!.getGroupInfo(
-          undefined,
-          groupName,
-        );
-
-        if (groupInfo) {
-          // 注册群组房间信息到 MessageHandler（用于区分 DM/群组 + @提及过滤）
-          this.messageHandler?.registerGroupRoom(groupInfo._id, {
-            groupName,
-            requireMention: groupConfig.requireMention ?? false,
-            bots: groupConfig.bots || [],
-          });
-
-          // 群组存在，为其中的每个机器人订阅消息
-          for (const botUsername of groupConfig.bots || []) {
-            await this.botManager!.subscribeRoom(botUsername, groupInfo._id);
-          }
-        } else {
-          this.logger.error(
-            `群组「${groupName}」不存在！请运行: openclaw rocketchat add-group`,
-          );
-        }
-      } catch (err) {
-        this.logger.error(
-          `检查群组「${groupName}」失败: ${(err as Error).message}`,
-        );
-      }
     }
   }
 }

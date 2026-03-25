@@ -1,14 +1,9 @@
-// ============================================================
-// Rocket.Chat API 类型定义
-// ============================================================
 
-/** 登录结果 */
 export interface AuthResult {
   userId: string;
   authToken: string;
 }
 
-/** 用户信息 */
 export interface RcUser {
   _id: string;
   username: string;
@@ -20,19 +15,17 @@ export interface RcUser {
   status?: string;
 }
 
-/** 房间/频道信息 */
 export interface RcRoom {
   _id: string;
   name?: string;
   fname?: string;
-  t: "d" | "p" | "c" | "l"; // d=DM, p=private, c=channel, l=livechat
+  t: "d" | "p" | "c" | "l"; 
   usernames?: string[];
   usersCount?: number;
   msgs?: number;
-  lm?: string; // last message timestamp
+  lm?: string; 
 }
 
-/** 房间成员 */
 export interface RcMember {
   _id: string;
   username: string;
@@ -41,10 +34,9 @@ export interface RcMember {
   status?: string;
 }
 
-/** 消息 */
 export interface RcMessage {
   _id: string;
-  rid: string; // room id
+  rid: string; 
   msg: string;
   ts: { $date: number } | string;
   u: {
@@ -59,20 +51,14 @@ export interface RcMessage {
     name: string;
     type: string;
   };
-  t?: string; // message type (system messages, etc.)
-  /** 线程父消息 ID（用户回复某条消息时，该字段指向被回复的消息） */
+  t?: string; 
   tmid?: string;
-  /** 线程消息是否显示在主时间线 */
   tshow?: boolean;
-  /** 消息编辑时间 */
   editedAt?: string;
-  /** 编辑者信息 */
   editedBy?: { _id: string; username: string };
-  /** 消息中的链接 */
   urls?: { url: string; meta?: Record<string, string> }[];
 }
 
-/** 附件 */
 export interface RcAttachment {
   title?: string;
   title_link?: string;
@@ -83,7 +69,6 @@ export interface RcAttachment {
   description?: string;
 }
 
-/** 创建用户参数 */
 export interface CreateUserParams {
   name: string;
   email: string;
@@ -95,23 +80,19 @@ export interface CreateUserParams {
   requirePasswordChange?: boolean;
 }
 
-/** 发送消息选项 */
 export interface SendMessageOptions {
   alias?: string;
   emoji?: string;
   avatar?: string;
   attachments?: RcAttachment[];
-  /** 线程父消息 ID（用于线程回复） */
   tmid?: string;
 }
 
-/** 服务器信息 */
 export interface ServerInfo {
   version: string;
   success: boolean;
 }
 
-/** 凭据存储 - 管理员 */
 export interface AdminCredentials {
   userId: string;
   authToken: string;
@@ -119,30 +100,26 @@ export interface AdminCredentials {
   password: string;
 }
 
-/** 凭据存储 - 机器人 */
 export interface BotCredentials {
   [botUsername: string]: {
     userId: string;
-    /** 密码（新版保存方式） */
     password?: string;
-    /** authToken（旧版保存方式，兼容已有部署） */
     authToken?: string;
   };
 }
 
-/** 凭据存储 - 用户 */
 export interface UserRecord {
   username: string;
   createdAt: string;
-  /** 权限：full = 全功能（默认），readonly = 只读（禁言、无 DM） */
   permission?: "full" | "readonly";
 }
 
-/** 插件配置（channels.rocketchat 下的结构） */
 export interface RocketchatChannelConfig {
   enabled: boolean;
   serverUrl: string;
   port: number;
+  webhookPort?: number;
+  webhookToken?: string;
   dmPolicy: "pairing" | "allowlist" | "open";
   accounts: {
     [accountId: string]: {
@@ -150,22 +127,14 @@ export interface RocketchatChannelConfig {
       botDisplayName?: string;
     };
   };
-  groups: {
-    [groupName: string]: {
-      requireMention: boolean;
-      bots: string[];
-    };
-  };
 }
 
-/** OpenClaw Agent 信息 */
 export interface OpenClawAgent {
   id: string;
   name?: string;
   default?: boolean;
 }
 
-/** OpenClaw binding 信息 */
 export interface OpenClawBinding {
   agentId: string;
   match: {
